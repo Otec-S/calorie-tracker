@@ -50,3 +50,6 @@ RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
 LockPersonality=true
 SystemCallArchitectures=native
 SystemCallFilter=@system-service
+# Deny with EPERM instead of killing: build tools probe optional syscalls and fall
+# back on error (TypeScript 7's Go-based tsc calls fanotify_init at startup).
+SystemCallErrorNumber=EPERM
