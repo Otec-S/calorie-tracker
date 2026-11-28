@@ -22,6 +22,24 @@ export function createApp(): express.Express {
   app.use(cors({ origin: ALLOWED_ORIGINS }));
   app.use(express.json({ limit: "25mb" })); // resized photos / chat attachments are base64-encoded here
 
+  // Defence in depth: nginx's auth_request already guards the whole site, but the
+  // routes that spend Anthropic credits check the session themselves too, so
+  // nothing that reaches the backend directly (another local process, a
+  // misconfigured proxy) can use them without logging in. Runs before the rate
+  // limiters so anonymous requests don't eat the real user's budget.
+  //
+  // Local dev has no nginx and no login (frontend and API sit on different
+  // origins), so it opts out with API_REQUIRE_SESSION=false. Anything else —
+  // including the variable being absent — keeps the check on.
+  const sessionRequired = process.env.API_REQUIRE_SESSION !== "false";
+  const requireSession: express.RequestHandler = (req, res, next) => {
+    if (!sessionRequired || verifySessionCookie(req.headers.cookie)) {
+      next();
+      return;
+    }
+    res.status(401).json({ error: "Нужно войти заново" });
+  };
+
   app.get("/api/health", (_req, res) => {
     res.json({ status: "ok" });
   });
@@ -61,7 +79,7 @@ export function createApp(): express.Express {
     message: { error: "Слишком много запросов, попробуй позже" },
   });
 
-  app.post("/api/analyze", analyzeLimiter, async (req, res) => {
+  app.post("/api/analyze", requireSession, analyzeLimiter, async (req, res) => {
     const { base64, text } = req.body ?? {};
 
     if (typeof base64 !== "string" && typeof text !== "string") {
@@ -88,7 +106,7 @@ export function createApp(): express.Express {
     message: { error: "Слишком много запросов, попробуй позже" },
   });
 
-  app.post("/api/summarize-day", summaryLimiter, async (req, res) => {
+  app.post("/api/summarize-day", requireSession, summaryLimiter, async (req, res) => {
     const { entries, goal } = req.body ?? {};
 
     if (!Array.isArray(entries) || entries.length === 0) {
@@ -115,7 +133,7 @@ export function createApp(): express.Express {
     message: { error: "Слишком много запросов, попробуй позже" },
   });
 
-  app.post("/api/diet-chat", chatLimiter, async (req, res) => {
+  app.post("/api/diet-chat", requireSession, chatLimiter, async (req, res) => {
     const { messages, days, goal } = req.body ?? {};
 
     if (!Array.isArray(messages) || messages.length === 0) {

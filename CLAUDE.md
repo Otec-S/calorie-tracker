@@ -101,8 +101,12 @@ Notable choices baked into that setup:
   (`deploy/calorie-api.service`), listening on `127.0.0.1:3002` (not 3001, to
   avoid clashing with whatever else runs on the shared host). The bind address
   comes from `HOST` (defaults to `127.0.0.1` in `server/src/index.ts`) and must
-  stay loopback: the API routes rely on nginx `auth_request`, not on their own
-  session check.
+  stay loopback.
+- The Claude-backed routes (`/api/analyze`, `/api/summarize-day`,
+  `/api/diet-chat`) check the session cookie themselves (`requireSession` in
+  `app.ts`) on top of nginx's `auth_request`. Local dev, which has no login,
+  turns that off with `API_REQUIRE_SESSION=false` in `server/.env`; it is on
+  whenever the variable is anything else or missing.
 - Deploy is pull-based: a systemd timer on the server fetches `master` every
   2 minutes and deploys only commits signed by a key in
   `/etc/calorie-tracker/allowed_signers` (fast-forward only, rollback on a

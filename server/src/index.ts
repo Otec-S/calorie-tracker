@@ -6,8 +6,9 @@ if (!process.env.ANTHROPIC_API_KEY) {
 }
 
 const PORT = Number(process.env.PORT) || 3001;
-// Loopback by default: the API routes rely on nginx's auth_request for access
-// control, so the backend must never be reachable directly from outside.
+// Loopback by default: nginx in front of it is the public entry point (TLS,
+// auth_request for the static site); the backend has no business being reachable
+// directly from outside.
 const HOST = process.env.HOST || "127.0.0.1";
 
 createApp().listen(PORT, HOST, () => {

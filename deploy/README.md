@@ -104,9 +104,10 @@ ss -tlnp | grep ':3002'                      # должно быть 127.0.0.1:3
 кешируют между запусками. Логин/пароль задаются переменными
 `AUTH_USER`/`AUTH_PASSWORD` из шага 3.
 
-> Маршруты `/api/analyze`, `/api/summarize-day`, `/api/diet-chat` сами сессию не
-> проверяют — их защищает только `auth_request` в nginx. Поэтому backend обязан
-> слушать только `127.0.0.1` (это и задано в юните через `HOST=127.0.0.1`).
+> Маршруты `/api/analyze`, `/api/summarize-day`, `/api/diet-chat` проверяют сессию
+> дважды: `auth_request` в nginx и сам backend. Backend всё равно слушает только
+> `127.0.0.1` (`HOST=127.0.0.1` в юните). **`API_REQUIRE_SESSION=false` в
+> `server.env` на сервере не ставить** — это флаг только для локальной разработки.
 
 `deploy/nginx-calorie-tracker.conf` уже содержит блок с путями к
 Let's Encrypt сертификату (`ssl_certificate ...`) — на уже задеплоенном

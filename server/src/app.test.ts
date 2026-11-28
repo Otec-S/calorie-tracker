@@ -10,6 +10,7 @@ vi.mock("./claude.js", () => ({
 }));
 
 import { createApp } from "./app.js";
+import { issueSessionCookie } from "./auth.js";
 import { analyzeWithClaude, chatAboutDietWithClaude, summarizeDayWithClaude } from "./claude.js";
 
 const analyzeMock = vi.mocked(analyzeWithClaude);
@@ -17,6 +18,10 @@ const summarizeMock = vi.mocked(summarizeDayWithClaude);
 const chatMock = vi.mocked(chatAboutDietWithClaude);
 
 const app = createApp();
+
+// Valid session for the routes that require one ("name=value" part of Set-Cookie).
+const SESSION = issueSessionCookie().split(";")[0];
+const authedPost = (path: string) => request(app).post(path).set("Cookie", SESSION);
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -65,7 +70,7 @@ describe("POST /api/login", () => {
 
 describe("POST /api/analyze", () => {
   it("rejects a body with neither base64 nor text", async () => {
-    const res = await request(app).post("/api/analyze").send({});
+    const res = await authedPost("/api/analyze").send({});
 
     expect(res.status).toBe(400);
     expect(res.body.error).toBe("Provide either base64 or text");
@@ -73,13 +78,13 @@ describe("POST /api/analyze", () => {
   });
 
   it("rejects a body whose fields are the wrong type", async () => {
-    await request(app).post("/api/analyze").send({ base64: 42, text: null }).expect(400);
+    await authedPost("/api/analyze").send({ base64: 42, text: null }).expect(400);
   });
 
   it("accepts a text-only request", async () => {
     analyzeMock.mockResolvedValue({ title: "Овсянка" } as never);
 
-    const res = await request(app).post("/api/analyze").send({ text: "овсянка" });
+    const res = await authedPost("/api/analyze").send({ text: "овсянка" });
 
     expect(res.status).toBe(200);
     expect(res.body).toEqual({ title: "Овсянка" });
@@ -88,13 +93,13 @@ describe("POST /api/analyze", () => {
 
   it("accepts a photo-only request", async () => {
     analyzeMock.mockResolvedValue({ title: "Салат" } as never);
-    await request(app).post("/api/analyze").send({ base64: "AAAA" }).expect(200);
+    await authedPost("/api/analyze").send({ base64: "AAAA" }).expect(200);
   });
 
   it("maps an upstream failure to 502 with the friendly message", async () => {
     analyzeMock.mockRejectedValue(new Error("Сервис анализа сейчас перегружен, попробуй через минуту"));
 
-    const res = await request(app).post("/api/analyze").send({ text: "овсянка" });
+    const res = await authedPost("/api/analyze").send({ text: "овсянка" });
 
     expect(res.status).toBe(502);
     expect(res.body.error).toBe("Сервис анализа сейчас перегружен, попробуй через минуту");
@@ -103,25 +108,24 @@ describe("POST /api/analyze", () => {
 
 describe("POST /api/summarize-day", () => {
   it("rejects a missing entries array", async () => {
-    const res = await request(app).post("/api/summarize-day").send({ goal: 2300 });
+    const res = await authedPost("/api/summarize-day").send({ goal: 2300 });
 
     expect(res.status).toBe(400);
     expect(res.body.error).toBe("Provide a non-empty entries array");
   });
 
   it("rejects an empty entries array", async () => {
-    await request(app).post("/api/summarize-day").send({ entries: [], goal: 2300 }).expect(400);
+    await authedPost("/api/summarize-day").send({ entries: [], goal: 2300 }).expect(400);
   });
 
   it("rejects entries that aren't an array", async () => {
-    await request(app).post("/api/summarize-day").send({ entries: "овсянка" }).expect(400);
+    await authedPost("/api/summarize-day").send({ entries: "овсянка" }).expect(400);
   });
 
   it("summarises a day and passes the goal through", async () => {
     summarizeMock.mockResolvedValue({ verdict: "Норм" } as never);
 
-    const res = await request(app)
-      .post("/api/summarize-day")
+    const res = await authedPost("/api/summarize-day")
       .send({ entries: [{ title: "Овсянка" }], goal: 2300 });
 
     expect(res.status).toBe(200);
@@ -131,7 +135,7 @@ describe("POST /api/summarize-day", () => {
   it("substitutes 0 for a non-numeric goal", async () => {
     summarizeMock.mockResolvedValue({ verdict: "Норм" } as never);
 
-    await request(app).post("/api/summarize-day").send({ entries: [{ title: "X" }], goal: "много" });
+    await authedPost("/api/summarize-day").send({ entries: [{ title: "X" }], goal: "много" });
 
     expect(summarizeMock).toHaveBeenCalledWith(expect.anything(), 0);
   });
@@ -139,7 +143,7 @@ describe("POST /api/summarize-day", () => {
   it("maps an upstream failure to 502", async () => {
     summarizeMock.mockRejectedValue(new Error("Пустой ответ от модели"));
 
-    const res = await request(app).post("/api/summarize-day").send({ entries: [{ title: "X" }] });
+    const res = await authedPost("/api/summarize-day").send({ entries: [{ title: "X" }] });
 
     expect(res.status).toBe(502);
     expect(res.body.error).toBe("Пустой ответ от модели");
@@ -148,15 +152,14 @@ describe("POST /api/summarize-day", () => {
 
 describe("POST /api/diet-chat", () => {
   it("rejects an empty messages array", async () => {
-    const res = await request(app).post("/api/diet-chat").send({ messages: [], days: {} });
+    const res = await authedPost("/api/diet-chat").send({ messages: [], days: {} });
 
     expect(res.status).toBe(400);
     expect(res.body.error).toBe("Provide a non-empty messages array");
   });
 
   it("rejects a missing days map", async () => {
-    const res = await request(app)
-      .post("/api/diet-chat")
+    const res = await authedPost("/api/diet-chat")
       .send({ messages: [{ role: "user", content: "привет" }] });
 
     expect(res.status).toBe(400);
@@ -164,8 +167,7 @@ describe("POST /api/diet-chat", () => {
   });
 
   it("rejects a null days map", async () => {
-    await request(app)
-      .post("/api/diet-chat")
+    await authedPost("/api/diet-chat")
       .send({ messages: [{ role: "user", content: "привет" }], days: null })
       .expect(400);
   });
@@ -173,8 +175,7 @@ describe("POST /api/diet-chat", () => {
   it("returns the reply wrapped in an object", async () => {
     chatMock.mockResolvedValue("Съешь творог.");
 
-    const res = await request(app)
-      .post("/api/diet-chat")
+    const res = await authedPost("/api/diet-chat")
       .send({ messages: [{ role: "user", content: "что съесть?" }], days: {}, goal: 2300 });
 
     expect(res.status).toBe(200);
@@ -184,10 +185,63 @@ describe("POST /api/diet-chat", () => {
   it("maps an upstream failure to 502", async () => {
     chatMock.mockRejectedValue(new Error("Слишком много запросов к сервису анализа, подожди немного"));
 
-    const res = await request(app)
-      .post("/api/diet-chat")
+    const res = await authedPost("/api/diet-chat")
       .send({ messages: [{ role: "user", content: "x" }], days: {} });
 
     expect(res.status).toBe(502);
+  });
+});
+
+describe("session required on routes that spend API credits", () => {
+  const routes = [
+    ["/api/analyze", { text: "овсянка" }],
+    ["/api/summarize-day", { entries: [{ title: "X" }], goal: 2000 }],
+    ["/api/diet-chat", { messages: [{ role: "user", content: "привет" }], days: {}, goal: 2000 }],
+  ] as const;
+
+  it.each(routes)("%s rejects a request without a session cookie", async (path, body) => {
+    const res = await request(app).post(path).send(body);
+
+    expect(res.status).toBe(401);
+    expect(analyzeMock).not.toHaveBeenCalled();
+    expect(summarizeMock).not.toHaveBeenCalled();
+    expect(chatMock).not.toHaveBeenCalled();
+  });
+
+  it.each(routes)("%s rejects a forged session cookie", async (path, body) => {
+    const expiry = Date.now() + 60_000;
+    await request(app)
+      .post(path)
+      .set("Cookie", `ct_session=${expiry}.${"0".repeat(64)}`)
+      .send(body)
+      .expect(401);
+  });
+
+  it("does not count anonymous requests against the rate limit", async () => {
+    const fresh = createApp();
+    for (let i = 0; i < 25; i++) {
+      await request(fresh).post("/api/analyze").send({ text: "x" }).expect(401);
+    }
+    analyzeMock.mockResolvedValue({ title: "Овсянка" } as never);
+    await request(fresh).post("/api/analyze").set("Cookie", SESSION).send({ text: "x" }).expect(200);
+  });
+
+  it("can be switched off for local dev with API_REQUIRE_SESSION=false", async () => {
+    vi.stubEnv("API_REQUIRE_SESSION", "false");
+    try {
+      analyzeMock.mockResolvedValue({ title: "Овсянка" } as never);
+      await request(createApp()).post("/api/analyze").send({ text: "x" }).expect(200);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("stays on for any other value", async () => {
+    vi.stubEnv("API_REQUIRE_SESSION", "0");
+    try {
+      await request(createApp()).post("/api/analyze").send({ text: "x" }).expect(401);
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 });
