@@ -5,6 +5,8 @@ Wants=network-online.target
 # Don't restart forever: 5 failures within 5 minutes leave the unit failed
 StartLimitIntervalSec=300
 StartLimitBurst=5
+# Telegram alert on failure (notify-failure@.service from the tg-monitor repo)
+OnFailure=notify-failure@%n.service
 
 [Service]
 Type=simple

@@ -170,6 +170,12 @@ sudo cp deploy/*.service deploy/*.timer /etc/systemd/system/ && sudo systemctl d
 ```
 `nginx`-конфиг и `server.env` деплой тоже не трогает — их обновлять руками (шаги 3 и 5).
 
+**Уведомления о падениях.** `calorie-api.service` и `calorie-deploy.service` содержат
+`OnFailure=notify-failure@%n.service`: при падении приходит сообщение в Telegram через бота
+tg-monitor. Сам `notify-failure@.service` ставится из репозитория tg-monitor
+(`deploy/README.md`, п. 8). Пока он не установлен, `OnFailure` просто пишет в журнал, что
+юнит не найден, — на работу деплоя это не влияет.
+
 **Проверка:**
 ```bash
 systemctl list-timers calorie-deploy.timer

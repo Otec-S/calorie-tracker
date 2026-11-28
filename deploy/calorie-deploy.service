@@ -2,6 +2,8 @@
 Description=Pull calorie-tracker and redeploy if there are new signed commits
 After=network-online.target
 Wants=network-online.target
+# Telegram alert on failure (notify-failure@.service from the tg-monitor repo)
+OnFailure=notify-failure@%n.service
 
 [Service]
 Type=oneshot
