@@ -1,0 +1,52 @@
+[Unit]
+Description=Pull calorie-tracker and redeploy if there are new signed commits
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=caldeploy
+Group=caldeploy
+WorkingDirectory=/var/www/calorie-tracker
+
+# Installed root-owned outside the repo, so a push can't replace the deploy script.
+ExecStart=/usr/local/bin/calorie-pull
+
+# Restart is done by systemd as root ("+" = no sandbox, no user switch), only if
+# the script left the marker. No sudo/sudoers needed for caldeploy.
+ExecStartPost=+/bin/sh -c 'if [ -e /run/calorie-deploy/restart-needed ]; then rm -f /run/calorie-deploy/restart-needed; /usr/bin/systemctl restart calorie-api.service; fi'
+
+# /run/calorie-deploy — restart marker; /var/lib/calorie-deploy — last commit that
+# failed checks (so it isn't retried every 2 minutes); /var/cache/calorie-deploy — npm cache.
+RuntimeDirectory=calorie-deploy
+StateDirectory=calorie-deploy
+CacheDirectory=calorie-deploy
+# Code and dist/ must stay readable for the calorie user and nginx (www-data)
+UMask=0022
+
+# npm ci + two builds can take a while on a small VPS; keep it in the background
+TimeoutStartSec=20min
+Nice=10
+MemoryMax=2G
+
+# --- Hardening ---
+NoNewPrivileges=true
+CapabilityBoundingSet=
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ReadWritePaths=/var/www/calorie-tracker
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectHostname=true
+RestrictNamespaces=true
+RestrictRealtime=true
+RestrictSUIDSGID=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+LockPersonality=true
+SystemCallArchitectures=native
+SystemCallFilter=@system-service

@@ -94,11 +94,21 @@ served from cache.
 
 ## Deployment
 
-Everything needed to deploy to a VPS (nginx config, pm2 ecosystem file,
-update script) lives in `deploy/` — see `deploy/README.md` for the full
-runbook. Notable choices baked into that setup:
-- Backend runs under pm2, listening on `127.0.0.1:3002` (not 3001, to avoid
-  clashing with whatever else runs on the shared host).
+Everything needed to deploy to a VPS (nginx config, systemd units, auto-deploy
+script) lives in `deploy/` — see `deploy/README.md` for the full runbook.
+Notable choices baked into that setup:
+- Backend runs as the unprivileged `calorie` user under systemd
+  (`deploy/calorie-api.service`), listening on `127.0.0.1:3002` (not 3001, to
+  avoid clashing with whatever else runs on the shared host). The bind address
+  comes from `HOST` (defaults to `127.0.0.1` in `server/src/index.ts`) and must
+  stay loopback: the API routes rely on nginx `auth_request`, not on their own
+  session check.
+- Deploy is pull-based: a systemd timer on the server fetches `master` every
+  2 minutes and deploys only commits signed by a key in
+  `/etc/calorie-tracker/allowed_signers` (fast-forward only, rollback on a
+  failed build). There is no deploy workflow or SSH key in GitHub. Unsigned
+  commits (including ones made in the GitHub web UI) never reach production.
+  Changes to `deploy/` itself are applied on the server by hand.
 - nginx serves `dist/` as static files and reverse-proxies `/api/` to the
   backend.
 - The whole site sits behind HTTP Basic Auth (`auth_basic` in the nginx

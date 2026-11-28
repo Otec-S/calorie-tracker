@@ -1,0 +1,58 @@
+[Unit]
+Description=calorie-tracker API (Express proxy to the Claude API)
+After=network-online.target
+Wants=network-online.target
+# Don't restart forever: 5 failures within 5 minutes leave the unit failed
+StartLimitIntervalSec=300
+StartLimitBurst=5
+
+[Service]
+Type=simple
+User=calorie
+Group=calorie
+WorkingDirectory=/var/www/calorie-tracker
+
+# Secrets (ANTHROPIC_API_KEY, AUTH_*) live outside the code directory,
+# root:root 600 — systemd reads the file before dropping privileges.
+EnvironmentFile=/etc/calorie-tracker/server.env
+Environment=NODE_ENV=production
+Environment=HOST=127.0.0.1
+
+ExecStart=/usr/bin/node server/dist/index.js
+
+Restart=always
+RestartSec=5
+
+MemoryMax=512M
+CPUQuota=100%
+UMask=0077
+
+# --- Hardening ---
+# The app only needs to read its code and talk to the network: no writes anywhere.
+NoNewPrivileges=true
+CapabilityBoundingSet=
+AmbientCapabilities=
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectHostname=true
+ProtectProc=invisible
+RestrictNamespaces=true
+RestrictRealtime=true
+RestrictSUIDSGID=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+LockPersonality=true
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+SystemCallErrorNumber=EPERM
+# MemoryDenyWriteExecute is deliberately NOT set: V8's JIT needs W+X memory.
+
+[Install]
+WantedBy=multi-user.target

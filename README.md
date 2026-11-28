@@ -11,8 +11,8 @@ React + Vite SPA, которая оценивает калорийность и 
 - `src/` — фронтенд (React + TypeScript)
 - `server/` — минимальный Express-прокси: держит `ANTHROPIC_API_KEY` на
   сервере и проксирует запросы к Claude, чтобы ключ не попадал в браузер
-- `deploy/` — конфиги и скрипт для деплоя на VPS (nginx, pm2) — см.
-  `deploy/README.md`
+- `deploy/` — конфиги и скрипт для деплоя на VPS (nginx, systemd, автодеплой
+  по подписанным коммитам) — см. `deploy/README.md`
 
 ## Запуск
 
